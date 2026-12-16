@@ -1,0 +1,34 @@
+<!doctype html><html lang="en-AU"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f4efe5"><meta http-equiv="Content-Security-Policy" content="default-src 'none';base-uri 'none';form-action 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src blob: data:;media-src blob:;font-src blob: data:;connect-src 'self';object-src 'none'"><title>Private proposal</title><link rel="icon" href="data:,"><style>body{margin:0;background:#f4efe5;color:#473926;font:18px/1.5 system-ui,sans-serif;min-height:100svh;display:grid;align-items:center}main{width:min(88vw,460px);text-align:center;margin:auto}h1{font:400 42px/1.2 Georgia,serif}p{margin:1em auto;max-width:34ch}span{position:relative;display:block;height:2px;overflow:hidden;width:180px;margin:auto;background:#ddd4c3}span:before{position:absolute;inset:0;background:#896438;content:"";animation:move 1.3s infinite alternate ease-in-out}@keyframes move{from{transform:translateX(-76%)}to{transform:translateX(76%)}}@media(prefers-reduced-motion:reduce){span:before{animation:none}}button{background:#3b3229;color:#fff;border:none;border-radius:25px;font:inherit;padding:.55em 1.6em}[hidden]{display:none}</style><main><h1>Private proposal</h1><span id="line"></span><p role="status">Opening your proposal…</p><button onclick="location.reload()" hidden>Try again</button></main><script>
+(async()=>{
+const frag=location.hash.slice(1);
+const note=document.querySelector('p');
+const fail=message=>{document.querySelector('#line').hidden=true;note.textContent=message;};
+if(!/^[A-Za-z0-9_-]{43}$/.test(frag)){fail('Use the complete private link in your message to open this proposal.');return}
+try{
+const raw=Uint8Array.from(atob(frag.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+const folder=new URL('./',location.href),txt=new TextDecoder();
+async function get(name){
+ const res=await fetch(new URL(name,folder),{credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!res.ok)throw Error();
+ const s=new Uint8Array(await res.arrayBuffer());
+ return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:s.subarray(0,12),additionalData:new TextEncoder().encode(name)},key,s.subarray(12)));
+}
+const f=await get('a.bin');
+let n=new DataView(f.buffer).getUint32(0);
+const [length,images,videos]=JSON.parse(txt.decode(f.subarray(4,n+4)));
+let z=n+4,body=txt.decode(f.subarray(z,z+length));z+=length;
+for(const [token,type,sz]of images){
+ const url=URL.createObjectURL(new Blob([f.subarray(z,z+sz)],{type}));
+ body=body.split(token).join(url);z+=sz;
+}
+const loaded=new Map();
+function load(tok){
+ if(!Object.prototype.hasOwnProperty.call(videos,tok))return Promise.reject(Error());
+ if(!loaded.has(tok))loaded.set(tok,get(videos[tok]).then(b=>URL.createObjectURL(new Blob([b],{type:'video/mp4'}))).catch(e=>{loaded.delete(tok);throw e}));
+ return loaded.get(tok);
+}
+document.open();window.__startVideo=load;document.write(body);document.close();
+}catch(e){fail('Couldn’t open this proposal. Please try the full link again.');document.querySelector('button').hidden=false}
+})();
+</script></html>
